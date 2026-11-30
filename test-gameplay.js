@@ -16,13 +16,6 @@ const { chromium } = require('playwright');
                 received.push(response.request().postDataJSON());
             }
         });
-        if (process.env.DOOM_TEST_BUILD === '1') {
-            const built = path.join(__dirname, '..', 'doom-wasm-source', 'src');
-            await page.route('**/engine/chocolate-doom.js', route =>
-                route.fulfill({ path: path.join(built, 'websockets-doom.js'), contentType: 'application/javascript' }));
-            await page.route('**/engine/chocolate-doom.wasm', route =>
-                route.fulfill({ path: path.join(built, 'websockets-doom.wasm'), contentType: 'application/wasm' }));
-        }
         if (process.env.DOOM_TEST_FIXTURE === '1' || process.env.DOOM_TEST_EXIT === '1' ||
             process.env.DOOM_TEST_DEATH === '1') {
             const wad = fs.readFileSync(path.join(__dirname, 'docs', 'wads', 'freedoom1.wad'));
