@@ -39,7 +39,7 @@ const { chromium } = require('playwright');
   });
 
   console.log('[TEST] Loading http://localhost:8000/');
-  await page.goto('http://localhost:8000/', { waitUntil: 'networkidle', timeout: 15000 });
+  await page.goto('http://localhost:8000/?telemetry_test=1', { waitUntil: 'networkidle', timeout: 15000 });
 
   console.log('[TEST] Waiting for start button...');
   await page.waitForSelector('#btn-start', { timeout: 5000 });

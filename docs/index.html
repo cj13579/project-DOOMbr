@@ -649,6 +649,7 @@
         </p>
     </footer>
 
+    <script src="./events.js"></script>
     <script>
         (function() {
             'use strict';
@@ -1114,6 +1115,9 @@
                             callMain(args);
                             isGameRunning = true;
                             window.__DOOM_RUNNING__ = true;
+                            window.dispatchEvent(new CustomEvent('doom-engine-started', {
+                                detail: { selection: wadSelector.value }
+                            }));
                             loadingOverlay.classList.add('hidden');
                             canvas.focus();
 
