@@ -69,10 +69,10 @@ python3 -m venv .venv
 .venv/bin/python run.py
 ```
 
-The local server binds to loopback; Docker Compose binds inside the container
-and publishes only to host loopback. Additional reverse-proxy origins must be
-explicitly configured using `DOOM_ALLOWED_ORIGINS`; see the main README. Origin
-and Host checks are not authentication. The game and `POST /events` remain
+The local server binds to loopback; Docker Compose publishes port 8091 on all
+host interfaces. All hosts are accepted; requests with an
+Origin header must match the request's host and port. This is not authentication
+or protection against DNS rebinding. The game and `POST /events` remain
 available without a key; use HTTPS and appropriate proxy access controls if
 exposing them beyond loopback.
 

@@ -99,8 +99,6 @@ class EventStore:
 
 
 PORT_KEY = web.AppKey("port", int)
-HOSTS_KEY = web.AppKey("allowed_hosts", set)
-ORIGINS_KEY = web.AppKey("allowed_origins", set)
 STORE_KEY = web.AppKey("store", EventStore)
 SOCKETS_KEY = web.AppKey("sockets", set)
 PENDING_SOCKETS_KEY = web.AppKey("pending_sockets", set)
@@ -135,12 +133,6 @@ def normalize_origin(origin):
     return f"{parsed.scheme}://{parsed.netloc.lower()}"
 
 
-def load_allowed_origins(env_file=ROOT / ".env"):
-    file_values = dotenv_values(env_file)
-    configured = os.environ.get("DOOM_ALLOWED_ORIGINS", file_values.get("DOOM_ALLOWED_ORIGINS")) or ""
-    return {normalize_origin(origin.strip()) for origin in configured.split(",") if origin.strip()}
-
-
 def key_matches(supplied, expected):
     if not isinstance(supplied, str):
         return False
@@ -151,17 +143,15 @@ def key_matches(supplied, expected):
 
 
 @web.middleware
-async def local_origin_only(request, handler):
+async def same_host_origin(request, handler):
     host = request.headers.get("Host", "").lower()
-    if host not in request.app[HOSTS_KEY]:
-        raise web.HTTPForbidden(text="Invalid Host header")
     origin = request.headers.get("Origin")
     if origin:
         try:
             normalized = normalize_origin(origin)
         except ValueError as exc:
             raise web.HTTPForbidden(text="Invalid Origin header") from exc
-        if normalized not in request.app[ORIGINS_KEY] or urlsplit(normalized).netloc != host:
+        if urlsplit(normalized).netloc != host:
             raise web.HTTPForbidden(text="Invalid Origin header")
     return await handler(request)
 
@@ -249,18 +239,12 @@ async def close_sockets(app):
         await socket.close(code=WSCloseCode.GOING_AWAY, message=b"Server shutting down")
 
 
-def create_app(event_file=DEFAULT_EVENT_FILE, port=8000, *, ws_key=None, allowed_origins=None):
+def create_app(event_file=DEFAULT_EVENT_FILE, port=8000, *, ws_key=None):
     key = load_ws_key() if ws_key is None else ws_key
     if not isinstance(key, bytes) or not key.strip() or len(key) > 1024:
         raise ValueError("WebSocket key must be nonempty and at most 1024 UTF-8 bytes")
-    configured = load_allowed_origins() if allowed_origins is None else {
-        normalize_origin(origin) for origin in allowed_origins
-    }
-    origins = {f"http://localhost:{port}", f"http://127.0.0.1:{port}"} | configured
-    app = web.Application(middlewares=[local_origin_only], client_max_size=64 * 1024)
+    app = web.Application(middlewares=[same_host_origin], client_max_size=64 * 1024)
     app[PORT_KEY] = port
-    app[HOSTS_KEY] = {urlsplit(origin).netloc for origin in origins}
-    app[ORIGINS_KEY] = origins
     app[STORE_KEY] = EventStore(event_file)
     app[SOCKETS_KEY] = set()
     app[PENDING_SOCKETS_KEY] = set()

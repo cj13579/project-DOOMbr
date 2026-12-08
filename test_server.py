@@ -9,14 +9,14 @@ from aiohttp import WSMsgType
 from aiohttp.test_utils import TestClient, TestServer
 import pyarrow.parquet as pq
 
-from run import DEFAULT_EVENT_FILE, PORT_KEY, STORE_KEY, create_app, load_allowed_origins, load_ws_key, main
+from run import DEFAULT_EVENT_FILE, PORT_KEY, STORE_KEY, create_app, load_ws_key, main
 
 
 class CollectorTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.path = Path(self.directory.name) / "events.parquet"
-        self.client = TestClient(TestServer(create_app(self.path, ws_key=b"test-key", allowed_origins=())))
+        self.client = TestClient(TestServer(create_app(self.path, ws_key=b"test-key")))
         await self.client.start_server()
         self.headers = {"Host": "localhost:8000", "Origin": "http://localhost:8000"}
 
@@ -47,7 +47,7 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["health"], 95)
         await socket.close()
 
-        restarted = create_app(self.path, ws_key=b"test-key", allowed_origins=())
+        restarted = create_app(self.path, ws_key=b"test-key")
         self.assertEqual(await restarted[STORE_KEY].history(), [event])
 
     async def test_history_requires_the_same_key(self):
@@ -101,7 +101,7 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post("/events", json={"type": "bad"}, headers=self.headers)
         self.assertEqual(response.status, 400)
         response = await self.client.get("/api/events", headers={"Host": "evil.example"})
-        self.assertEqual(response.status, 403)
+        self.assertEqual(response.status, 401)
         response = await self.client.get(
             "/api/events", headers={"Host": "localhost:8000", "Origin": "http://evil.example"}
         )
@@ -117,18 +117,25 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_event_store_creates_missing_data_directory(self):
         path = Path(self.directory.name) / "data" / "events.parquet"
-        app = create_app(path, ws_key=b"test-key", allowed_origins=())
+        app = create_app(path, ws_key=b"test-key")
         self.assertTrue(path.parent.is_dir())
         self.assertEqual(await app[STORE_KEY].history(), [])
 
     async def test_reverse_proxy_origins_and_websocket(self):
-        app = create_app(self.path, ws_key=b"test-key", allowed_origins={"https://doom.example.test"})
+        app = create_app(self.path, ws_key=b"test-key")
         client = TestClient(TestServer(app))
         await client.start_server()
         try:
             headers = {"Host": "doom.example.test", "Origin": "https://doom.example.test"}
             response = await client.get("/", headers=headers)
             self.assertEqual(response.status, 200)
+            for other in (
+                {"Host": "another.example:8443", "Origin": "https://another.example:8443"},
+                {"Host": "another.example:8443", "Origin": "http://another.example:8443"},
+                {"Host": "another.example:8443"},
+            ):
+                response = await client.get("/", headers=other)
+                self.assertEqual(response.status, 200)
             response = await client.get("/api/events", headers=headers)
             self.assertEqual(response.status, 401)
             response = await client.get("/api/events", headers={**headers, "Authorization": "Bearer test-key"})
@@ -147,8 +154,7 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
             await socket.close()
 
             for bad_headers in (
-                {"Host": "evil.example", "X-Forwarded-Host": "doom.example.test"},
-                {"Host": "doom.example.test", "Origin": "http://doom.example.test"},
+                {"Host": "evil.example", "Origin": "https://doom.example.test", "X-Forwarded-Host": "doom.example.test"},
                 {"Host": "doom.example.test", "Origin": "https://evil.example"},
                 {"Host": "localhost:8000", "Origin": "https://doom.example.test"},
                 {"Host": "doom.example.test", "Origin": "https://[invalid"},
@@ -178,24 +184,10 @@ class KeyConfigurationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "DOOM_WS_KEY"):
                 load_ws_key(path)
 
-    def test_allowed_origins_from_dotenv_and_environment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / ".env"
-            path.write_text("DOOM_ALLOWED_ORIGINS=https://doom.example.test\n", encoding="utf-8")
-            with patch.dict(os.environ, {}, clear=True):
-                self.assertEqual(load_allowed_origins(path), {"https://doom.example.test"})
-            with patch.dict(os.environ, {"DOOM_ALLOWED_ORIGINS": "http://localhost:9000,https://doom.example.test:8443"}, clear=True):
-                self.assertEqual(load_allowed_origins(path), {"http://localhost:9000", "https://doom.example.test:8443"})
-            for invalid in ("*", "https://*.example.test", "https://doom.example.test/path",
-                            "https://user@doom.example.test", "https://doom.example.test:99999"):
-                with patch.dict(os.environ, {"DOOM_ALLOWED_ORIGINS": invalid}, clear=True):
-                    with self.assertRaisesRegex(ValueError, "Origins"):
-                        load_allowed_origins(path)
-
     def test_server_options_select_bind_address_and_event_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.parquet"
-            with patch.dict(os.environ, {"DOOM_WS_KEY": "test-key", "DOOM_ALLOWED_ORIGINS": ""}, clear=True):
+            with patch.dict(os.environ, {"DOOM_WS_KEY": "test-key"}, clear=True):
                 with patch("run.web.run_app") as run_app:
                     main(["--host", "0.0.0.0", "--port", "8123", "--event-file", str(path)])
             app = run_app.call_args.args[0]

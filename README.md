@@ -25,9 +25,9 @@ You can generate a key with `python3 -c 'import secrets; print(secrets.token_url
 docker compose up --build
 ```
 
-Open `http://localhost:8000/`. The build, downloads, and verifies Freedoom WADs. Stop with Ctrl+C, or run `docker compose down` from another terminal.
+Open `http://localhost:8091/`. The build, downloads, and verifies Freedoom WADs. Stop with Ctrl+C, or run `docker compose down` from another terminal.
 
-Compose passes `.env` to the container at runtime; it is excluded from the build context. Port 8000 is published only on the host's loopback interface. The repository's `data/` directory is bind-mounted into the container, so local and container runs use the same `data/doom-events.parquet` file. Stop one server before starting the other. Browser saves remain in IndexedDB.
+Compose passes `.env` to the container at runtime; it is excluded from the build context. Port 8091 is published on all host interfaces; restrict access with a firewall or proxy. The repository's `data/` directory is bind-mounted into the container, so local and container runs use the same `data/doom-events.parquet` file. Stop one server before starting the other. Browser saves remain in IndexedDB.
 
 Compose runs as UID and GID 1000 by default so it can write to the mounted directory. On Linux, if your IDs differ, use:
 
@@ -38,18 +38,6 @@ DOOM_UID=$(id -u) DOOM_GID=$(id -g) docker compose up --build
 Existing data in the old Docker named volume is not migrated automatically.
 
 ## Reverse proxy
-
-If nginx serves the game at an address other than `http://localhost:8000`, add
-the exact browser origin (scheme, hostname and any non-default port) to `.env`:
-
-```text
-DOOM_ALLOWED_ORIGINS=https://doom.example.com
-```
-
-For multiple origins, separate them with commas. Localhost remains allowed.
-Environment variables take precedence over `.env`. Restart the local server or
-recreate the Compose container with `docker compose up -d --build` after
-changing the setting.
 
 Forward the original Host header and WebSocket upgrade headers. For example,
 with nginx on the same host as the app, add the following `map` in nginx's
@@ -64,7 +52,7 @@ map $http_upgrade $connection_upgrade {
 server {
     # Configure your listen, server_name and TLS certificate here.
     location / {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8091;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header Upgrade $http_upgrade;
@@ -73,10 +61,13 @@ server {
 }
 ```
 
-If nginx is in another container, point `proxy_pass` at the app's reachable
+For a locally run server, use port 8000 instead. If nginx is in another
+container, point `proxy_pass` at the app's reachable
 service address on a shared Docker network instead of `127.0.0.1`. Serve the
 app over HTTPS, and restrict access at the proxy: the game and `POST /events`
-are unauthenticated. The allowlist is not a substitute for access controls.
+are unauthenticated. The app accepts any Host header; requests with an Origin
+header must have a matching host and port. Without Host restrictions, DNS
+rebinding can expose unauthenticated endpoints even on loopback.
 
 ## Run locally
 

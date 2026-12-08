@@ -25,8 +25,8 @@ idempotent. WAD files are intentionally excluded from Git.
 
 For the containerized app, set `DOOM_WS_KEY` in the ignored root `.env`, then
 run `docker compose up --build`. The image builds WADs; Compose bind-mounts
-`data/` so container and local runs share the Parquet file. Compose exposes port
-8000 only on host loopback. On Linux with non-1000 UID/GID, use
+`data/` so container and local runs share the Parquet file. Compose publishes
+port 8091 on all host interfaces. On Linux with non-1000 UID/GID, use
 `DOOM_UID=$(id -u) DOOM_GID=$(id -g) docker compose up --build`.
 
 Install the Python dependencies and start the game and telemetry collector:
@@ -80,9 +80,9 @@ There is no lint command or separate unit-test framework in the repository.
   using `DOOM_WS_KEY` from the environment or ignored root `.env`; it replies
   with `{"type":"authenticated"}` before sending events. `GET /api/events`
   requires `Authorization: Bearer <DOOM_WS_KEY>`; the game and `POST /events`
-  do not require authentication. Reverse proxies must preserve Host and
-  WebSocket upgrade headers; add exact browser origins to `DOOM_ALLOWED_ORIGINS`
-  rather than trusting forwarded headers.
+  do not require authentication. All hosts are accepted, but requests with an
+  Origin header must match the Host and port. Reverse proxies must preserve Host
+  and WebSocket upgrade headers.
 - `engine/chocolate-doom.js` is the generated Emscripten loader;
   `engine/chocolate-doom.wasm` is the engine binary.
 - `engine/default.cfg` is installed in the engine virtual filesystem and

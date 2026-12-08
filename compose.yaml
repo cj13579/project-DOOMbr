@@ -4,6 +4,6 @@ services:
     env_file: .env
     user: "${DOOM_UID:-1000}:${DOOM_GID:-1000}"
     ports:
-      - "127.0.0.1:8000:8000"
+      - "8091:8000"
     volumes:
       - ./data:/data
