@@ -2,8 +2,23 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 (async () => {
+    const key = process.env.DOOM_WS_KEY;
+    if (!key || !key.trim()) throw new Error('Set DOOM_WS_KEY to the server key before running this test');
     const browser = await chromium.launch({ headless: true });
     try {
+        const defaultPage = await browser.newPage();
+        await defaultPage.goto('http://127.0.0.1:8000/');
+        const defaultSubmission = defaultPage.waitForResponse(response =>
+            new URL(response.url()).pathname === '/events'
+        );
+        await defaultPage.evaluate(() => window.dispatchEvent(new CustomEvent('doom-engine-started', {
+            detail: { selection: 'freedoom1' }
+        })));
+        const defaultResponse = await defaultSubmission;
+        assert.equal(defaultResponse.status(), 204);
+        assert.equal(defaultResponse.request().postDataJSON().session_kind, 'interactive');
+        await defaultPage.close();
+
         const page = await browser.newPage();
         const submitted = [];
         page.on('response', response => {
@@ -13,13 +28,18 @@ const { chromium } = require('playwright');
             }
         });
         await page.goto('http://127.0.0.1:8000/?telemetry_test=1');
-        await page.evaluate(() => new Promise((resolve, reject) => {
+        await page.evaluate(key => new Promise((resolve, reject) => {
             window.testEvents = [];
             const socket = new WebSocket(`ws://${location.host}/ws/events`);
-            socket.onopen = resolve;
+            socket.onopen = () => socket.send(JSON.stringify({ key }));
             socket.onerror = reject;
-            socket.onmessage = event => window.testEvents.push(JSON.parse(event.data));
-        }));
+            socket.onclose = () => reject(new Error('WebSocket closed before authentication'));
+            socket.onmessage = event => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'authenticated') resolve();
+                else window.testEvents.push(message);
+            };
+        }), key);
         await page.keyboard.press('ArrowUp');
         await page.click('#btn-start');
         await page.waitForFunction(() => window.__DOOM_RUNNING__ === true, null, { timeout: 35000 });
@@ -47,7 +67,11 @@ const { chromium } = require('playwright');
         );
         assert.deepEqual(streamed.sort((a, b) => a.sequence - b.sequence),
             [...submitted].sort((a, b) => a.sequence - b.sequence));
-        const history = await page.evaluate(async () => (await (await fetch('/api/events')).json()).events);
+        const history = await page.evaluate(async key => {
+            const response = await fetch('/api/events', { headers: { Authorization: `Bearer ${key}` } });
+            if (!response.ok) throw new Error(`History request failed: ${response.status}`);
+            return (await response.json()).events;
+        }, key);
         const lines = history.filter(event => event.session_id === sessionId)
             .sort((a, b) => a.sequence - b.sequence);
         assert.deepEqual(lines, submitted);

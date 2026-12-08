@@ -4,6 +4,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 (async () => {
+    const key = process.env.DOOM_WS_KEY;
+    if (!key || !key.trim()) throw new Error('Set DOOM_WS_KEY to the server key before running this test');
     const browser = await chromium.launch({ headless: true });
     try {
         const page = await browser.newPage();
@@ -18,7 +20,7 @@ const { chromium } = require('playwright');
         });
         if (process.env.DOOM_TEST_FIXTURE === '1' || process.env.DOOM_TEST_EXIT === '1' ||
             process.env.DOOM_TEST_DEATH === '1') {
-            const wad = fs.readFileSync(path.join(__dirname, 'docs', 'wads', 'freedoom1.wad'));
+            const wad = fs.readFileSync(path.join(__dirname, 'wads', 'freedoom1.wad'));
             const directory = wad.readUInt32LE(8);
             const things = wad.readUInt32LE(directory + 16);
             const entities = process.env.DOOM_TEST_FIXTURE !== '1' ? [] : [
@@ -70,7 +72,11 @@ const { chromium } = require('playwright');
             await page.screenshot({ path: process.env.DOOM_DEBUG_SCREENSHOT });
 
         const sessionId = started.session_id;
-        const history = await page.evaluate(async () => (await (await fetch('/api/events')).json()).events);
+        const history = await page.evaluate(async key => {
+            const response = await fetch('/api/events', { headers: { Authorization: `Bearer ${key}` } });
+            if (!response.ok) throw new Error(`History request failed: ${response.status}`);
+            return (await response.json()).events;
+        }, key);
         const persisted = history.filter(event => event.session_id === sessionId);
         assert(persisted.some(event => event.type === 'level_started'));
         assert(persisted.every(event => event.session_kind === 'automated_test'));

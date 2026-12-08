@@ -3,7 +3,7 @@
 # build.sh - Download and prepare Freedoom game assets for browser DOOM
 #
 # Idempotently downloads Freedoom v0.13.0, verifies SHA-256 checksums,
-# and extracts freedoom1.wad and freedoom2.wad into docs/wads/
+# and extracts freedoom1.wad and freedoom2.wad into wads/
 ################################################################################
 
 set -euo pipefail
@@ -15,7 +15,7 @@ FREEDOOM2_SHA256="a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd
 
 FREEDOOM_URL="https://github.com/freedoom/freedoom/releases/download/v${FREEDOOM_VERSION}/freedoom-${FREEDOOM_VERSION}.zip"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET_DIR="${SCRIPT_DIR}/docs/wads"
+TARGET_DIR="${SCRIPT_DIR}/wads"
 
 echo "========================================="
 echo "DOOM Browser Assets - Freedoom Download"

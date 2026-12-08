@@ -29,8 +29,6 @@ package-lock.json
 
 # Large game data files (downloaded at build time via build.sh)
 *.wad
-docs/*.wad
-docs/wads/*.wad
 *.zip
 
 # Emscripten SDK cache (if building locally)
@@ -42,3 +40,7 @@ emsdk-cache/
 .env.local
 .env.*.local
 doom-*screenshot.png
+.venv/
+__pycache__/
+doom-events.parquet
+doom-events.parquet.tmp

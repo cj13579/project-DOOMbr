@@ -1,180 +1,117 @@
 # DOOM in Browser (WebAssembly + Freedoom)
 
-Play classic DOOM directly in your web browser with zero installation, zero proprietary binaries, and zero plugins. Powered by a single-threaded WebAssembly port of **Chocolate Doom** and open-source game assets from **Freedoom**.
-
-🎮 **[Play Live on GitHub Pages](https://islamMendjel.github.io/project-DOOMbr/)**
-
----
+Run Chocolate Doom in a browser using a single-threaded WebAssembly engine and open-source Freedoom assets. The game, WAD files, saves, and configuration run locally in the browser. The local telemetry collector is documented in [`engine/README.md`](engine/README.md).
 
 ## Features
 
-- ⚡ **Pure WebAssembly Engine**: Historically accurate, single-threaded Chocolate Doom port compiled with Emscripten.
-- 🌐 **Zero Special HTTP Headers**: Runs on standard static hosting (such as GitHub Pages) without requiring Cross-Origin Opener Policy (COOP) or Cross-Origin Embedder Policy (COEP) headers. No `SharedArrayBuffer` or web worker dependencies.
-- 🆓 **100% Free & Open Source**: Powered by Freedoom (Phase 1 & Phase 2). Contains zero proprietary id Software binaries.
-- 📁 **Custom WAD Support**: Drag-and-drop or upload your own `.wad` files (IWAD or PWAD), processed completely locally in the browser with magic byte header validation (`IWAD`/`PWAD`).
-- 🎮 **Full Controls & Mouse Look**:
-  - Keyboard: WASD / Arrow Keys for movement, Ctrl or Mouse Click to shoot, Space to open doors/use, Alt / `,` / `.` to strafe, Shift to run, 1-7 for weapon selection, Tab for automap, Esc for menu.
-  - Mouse: Click canvas to engage Pointer Lock for mouse aiming; press Esc to release cursor.
-  - Browser key-stealing prevention: Disables browser default scrolling (arrows, space) and shortcut hijacking while playing.
-- 📱 **Mobile Touch Controls**: Automatic touch overlay featuring an on-screen D-pad, Fire, Use, Strafe, Run, and Esc buttons for mobile and tablet devices.
-- 💾 **Persistent Saves**: Savegames (`/libsdl/doom-ws-wasm/savegames/*.dsg`) and configuration (`default.cfg`) persist automatically across page reloads via IndexedDB. Includes a "Reset Saves" button.
-- 🔊 **Web Audio Volume & Mute**: Direct gain control and instant mute toggle routing through Web Audio.
-- ⏸️ **Focus-Lost Pause Overlay**: Game pauses automatically when switching browser tabs or windows.
-- 📐 **Crisp Aspect-Ratio Scaling**: 4:3 viewport scaling with `image-rendering: pixelated` for sharp retro pixels.
+- Chocolate Doom WebAssembly engine with no `SharedArrayBuffer`, workers, or
+  special cross-origin headers.
+- Freedoom Phase 1 and Phase 2, plus local custom IWAD/PWAD upload.
+- Keyboard, pointer-lock mouse, and mobile touch controls.
+- Savegame and engine configuration persistence in IndexedDB.
+- Local event collection for engine and gameplay events, with a WebSocket stream.
 
----
+## Run with Docker Compose
 
-## Architecture & Technology Stack
+Install Docker with the Compose plugin, and set `DOOM_WS_KEY` to a long random secret in file called `.env`:
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│                       Browser Window                        │
-│                                                             │
-│   ┌─────────────────────────────────────────────────────┐   │
-│   │              Responsive 4:3 Canvas                  │   │
-│   └─────────────────────────▲───────────────────────────┘   │
-│                             │ WebGL Framebuffer             │
-│   ┌─────────────────────────┴───────────────────────────┐   │
-│   │         Chocolate Doom (WebAssembly / C)            │   │
-│   │   - Single-threaded (no pthreads/SharedArrayBuffer) │   │
-│   │   - Emscripten virtual file system (Module.FS)      │   │
-│   └──────────────▲──────────────────────▲───────────────┘   │
-│                  │                      │                   │
-│   ┌──────────────┴───────┐      ┌───────┴───────────────┐   │
-│   │  Freedoom Game WADs  │      │  IndexedDB Persistence│   │
-│   │  - freedoom1.wad     │      │  - Saved Games (.dsg) │   │
-│   │  - freedoom2.wad     │      │  - default.cfg        │   │
-│   │  - Custom local WADs │      │                       │   │
-│   └──────────────────────┘      └───────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
+DOOM_WS_KEY=your-random-secret
 ```
 
-- **Engine**: Chocolate Doom WebAssembly port (GPL-2.0) vendored in `docs/engine/`.
-- **Game Data**: Freedoom v0.13.0 Phase 1 & Phase 2 (BSD-3-Clause) downloaded and verified by `build.sh`.
-- **Hosting**: GitHub Pages serving the self-contained `docs/` directory with relative asset paths.
-- **CI / CD**: Modern GitHub Actions Pages deployment using official `actions/deploy-pages`.
-
----
-
-## Quick Start & Local Development
-
-### Prerequisites
-
-- `bash`, `curl`, `unzip`, and `sha256sum` (to fetch Freedoom assets)
-- `python3` (or any static HTTP server)
-- `node` & `npm` (optional, for automated Playwright headless tests)
-
-### 1. Clone the Repository
+You can generate a key with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Then build and start the application:
 
 ```bash
-git clone https://github.com/islamMendjel/project-DOOMbr.git
-cd project-DOOMbr
+docker compose up --build
 ```
 
-### 2. Download and Verify Game Assets
+Open `http://localhost:8000/`. The build, downloads, and verifies Freedoom WADs. Stop with Ctrl+C, or run `docker compose down` from another terminal.
 
-Run the idempotent build script to fetch and verify the Freedoom WAD assets:
+Compose passes `.env` to the container at runtime; it is excluded from the build context. Port 8000 is published only on the host's loopback interface. The repository's `data/` directory is bind-mounted into the container, so local and container runs use the same `data/doom-events.parquet` file. Stop one server before starting the other. Browser saves remain in IndexedDB.
+
+Compose runs as UID and GID 1000 by default so it can write to the mounted directory. On Linux, if your IDs differ, use:
 
 ```bash
-chmod +x ./build.sh
+DOOM_UID=$(id -u) DOOM_GID=$(id -g) docker compose up --build
+```
+
+Existing data in the old Docker named volume is not migrated automatically.
+
+## Run locally
+
+### Prepare game assets
+
+Requirements: `bash`, `curl`, `unzip`, and `sha256sum`.
+
+```bash
 ./build.sh
 ```
 
-This downloads Freedoom v0.13.0, validates the archive's SHA-256 checksum, and extracts `freedoom1.wad` and `freedoom2.wad` into `docs/wads/`.
+The script downloads Freedoom 0.13.0, verifies the archive and extracted WAD checksums, and writes `wads/ freedoom1.wad` and `wads/freedoom2.wad`. It is idempotent; WAD files are generated locally and excluded from Git.
 
-### 3. Run Local Server
+### Serve the app
 
-Start an HTTP server pointing at `docs/`:
+Create a Python virtual environment and install the server dependencies:
 
 ```bash
-cd docs
-python3 -m http.server 8000
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
-Or from the repository root (to test both root redirect and subpath serving):
+If `python3 -m venv` reports that `ensurepip` is unavailable, install the system's Python venv package, or use `uv pip install --python .venv/bin/python -r requirements.txt` if `uv` is available.
+
+Set `DOOM_WS_KEY` to a long random secret in the repository-root `.env` file, for example `DOOM_WS_KEY=your-random-secret`. Generate a key with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. An existing environment variable takes precedence over `.env`. The server refuses to start without a nonempty key.
 
 ```bash
-python3 -m http.server 8000
+.venv/bin/python run.py
 ```
 
-Open your browser at `http://localhost:8000/`.
+Open `http://localhost:8000/` to play. The server serves the game and collects telemetry by default. It listens only on `127.0.0.1:8000`; stop it with Ctrl+C. Events are stored in the ignored `data/doom-events.parquet` file. To keep history from an older local installation, stop the server and move its root-level `doom-events.parquet` into `data/`, provided no history file already exists there. Logs from the previously documented external collector are not imported automatically.
 
----
+## Tests
 
-## Automated Verification
-
-This repository includes automated end-to-end headless browser testing via Playwright:
+Install the declared Playwright dependency and Chromium:
 
 ```bash
-# Install dependencies
-npm i -D playwright
+npm install --no-package-lock
 npx playwright install chromium
-
-# Start local server (if not already running)
-cd docs && python3 -m http.server 8000 &
-
-# Run verification suite
-node test-doom.js
 ```
 
-The test validates:
-- HTTP 200 loading with zero 404 network errors
-- Zero browser console errors
-- Start Game button interaction and WAD loading
-- Chocolate Doom WebAssembly execution
-- Canvas frame rendering verification (confirms non-black rendered pixels)
-- Saves screenshot to `doom-test-screenshot.png`
+Run the collector tests with `.venv/bin/python -m unittest test_server`. With `run.py` running on port 8000, run the browser checks:
 
----
-
-## GitHub Pages Deployment
-
-Deployment is completely automated via `.github/workflows/build-and-deploy.yml`:
-
-1. **Trigger**: Pushes to `main` or manual workflow dispatch.
-2. **Build**: Runs `build.sh` to download and checksum-verify the Freedoom WAD files.
-3. **Validate**: Checks that `index.html`, `engine/chocolate-doom.js`, `engine/chocolate-doom.wasm`, `engine/default.cfg`, and both WADs exist.
-4. **Deploy**: Packages `docs/` via `actions/upload-pages-artifact@v3` and deploys via `actions/deploy-pages@v4`.
-
-### Enabling GitHub Pages in Repository Settings:
-
-1. Go to **Settings** → **Pages**.
-2. Under **Build and deployment** → **Source**, select **GitHub Actions**.
-3. Push to `main` or run the workflow from the Actions tab.
-
----
-
-## Repository Structure
-
-```text
-project-DOOMbr/
-├── .github/
-│   └── workflows/
-│       └── build-and-deploy.yml     # Official GitHub Actions Pages deployment
-├── docs/                            # Single source of truth for deployment
-│   ├── index.html                   # Web DOOM player (UI, controls, audio, saves)
-│   ├── .nojekyll                    # Disables Jekyll processing on GitHub Pages
-│   ├── CHOCOLATE-DOOM-LICENSE.txt   # GNU GPL v2.0 license
-│   ├── FREEDOOM-LICENSE.txt         # BSD 3-Clause license
-│   ├── engine/
-│   │   ├── chocolate-doom.js        # Chocolate Doom WebAssembly loader
-│   │   ├── chocolate-doom.wasm      # Single-threaded Chocolate Doom WASM binary
-│   │   ├── default.cfg              # Default engine controls and audio config
-│   │   └── README.md                # Provenance and build notes for the engine
-│   └── wads/
-│       ├── freedoom1.wad            # Freedoom: Phase 1 (downloaded by build.sh)
-│       └── freedoom2.wad            # Freedoom: Phase 2 (downloaded by build.sh)
-├── build.sh                         # Idempotent SHA-256 asset downloader
-├── test-doom.js                     # Playwright automated test script
-├── index.html                       # Root fallback redirect to ./docs/
-├── .gitignore                       # Clean ignore rules (excludes WADs & node_modules)
-└── README.md                        # Documentation
+```bash
+npm test
+node --env-file=.env test-events.js
+node --env-file=.env test-gameplay.js
 ```
 
----
+The event and gameplay tests need the same `DOOM_WS_KEY` as the server. `--env-file` requires Node.js 20.12 or newer; alternatively export the key in the test process's environment.
 
-## Legal & Licensing
+`npm test` runs the browser smoke test. All tests need `POST /events`; the event and gameplay tests additionally use `GET /api/events` and `GET /ws/events`. Gameplay fixture variants:
 
-- **Game Engine**: [Chocolate Doom](https://www.chocolate-doom.org/) WebAssembly port ([cloudflare/doom-wasm](https://github.com/cloudflare/doom-wasm), commit `65e0d3ae2ffa604155eebd96ed40da6567bd08f4`) is licensed under the **GNU General Public License v2.0 (GPL-2.0)**. Full text in `docs/CHOCOLATE-DOOM-LICENSE.txt`.
-- **Game Data**: [Freedoom](https://freedoom.github.io/) is licensed under the **BSD 3-Clause License**. Full text in `docs/FREEDOOM-LICENSE.txt`.
-- **Notice**: This repository does not contain or distribute any proprietary or commercial id Software binaries. All trademarks belong to their respective owners.
+```bash
+DOOM_TEST_FIXTURE=1 node --env-file=.env test-gameplay.js
+DOOM_TEST_EXIT=1 node --env-file=.env test-gameplay.js
+DOOM_TEST_DEATH=1 node --env-file=.env test-gameplay.js
+```
+
+The smoke test checks startup, WAD loading, WebAssembly execution, rendered canvas pixels, browser errors, and failed network requests.
+
+## Project layout
+
+- `index.html` and `events.js` are the browser application and telemetry client. 
+- `run.py` serves the game and provides the local telemetry collector; 
+- `Dockerfile` and `compose.yaml` build and run it in a container.
+- `engine/` contains the vendored Emscripten loader, WebAssembly binary,
+  configuration, and provenance/build notes.
+- `wads/` is generated by `build.sh`.
+- `test-doom.js`, `test-events.js`, and `test-gameplay.js` are Playwright browser
+  checks.
+- `CHOCOLATE-DOOM-LICENSE.txt` and `FREEDOOM-LICENSE.txt` contain the bundled
+  engine and game-data licenses.
+
+## Legal and licensing
+
+- The Chocolate Doom WebAssembly port is based on [cloudflare/doom-wasm](https://github.com/cloudflare/doom-wasm), commit `65e0d3ae2ffa604155eebd96ed40da6567bd08f4`, and is licensed under GPL-2.0.
+- Freedoom game data is licensed under BSD-3-Clause.
+- This repository does not contain proprietary id Software binaries.

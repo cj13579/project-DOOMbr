@@ -1,9 +1,11 @@
 (() => {
     'use strict';
 
+    const params = new URLSearchParams(location.search);
+    const isTestSession = params.get('telemetry_test') === '1';
+
     const sessionId = crypto.randomUUID();
-    const sessionKind = new URLSearchParams(location.search).get('telemetry_test') === '1'
-        ? 'automated_test' : 'interactive';
+    const sessionKind = isTestSession ? 'automated_test' : 'interactive';
     const keys = new Set([
         'KeyW', 'KeyA', 'KeyS', 'KeyD',
         'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
