@@ -80,7 +80,9 @@ There is no lint command or separate unit-test framework in the repository.
   using `DOOM_WS_KEY` from the environment or ignored root `.env`; it replies
   with `{"type":"authenticated"}` before sending events. `GET /api/events`
   requires `Authorization: Bearer <DOOM_WS_KEY>`; the game and `POST /events`
-  do not require authentication.
+  do not require authentication. Reverse proxies must preserve Host and
+  WebSocket upgrade headers; add exact browser origins to `DOOM_ALLOWED_ORIGINS`
+  rather than trusting forwarded headers.
 - `engine/chocolate-doom.js` is the generated Emscripten loader;
   `engine/chocolate-doom.wasm` is the engine binary.
 - `engine/default.cfg` is installed in the engine virtual filesystem and

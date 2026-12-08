@@ -54,7 +54,8 @@ const history = await fetch("/api/events", {
 });
 console.log(await history.json());
 
-const stream = new WebSocket(`ws://${location.host}/ws/events`);
+const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+const stream = new WebSocket(`${protocol}//${location.host}/ws/events`);
 stream.onopen = () => stream.send(JSON.stringify({ key }));
 stream.onmessage = event => console.log(JSON.parse(event.data));
 ```
@@ -69,11 +70,11 @@ python3 -m venv .venv
 ```
 
 The local server binds to loopback; Docker Compose binds inside the container
-and publishes only to host loopback. The server accepts only the `localhost:8000` and
-`127.0.0.1:8000` Host headers; browser requests with an Origin header must be
-same-origin. These checks are not authentication.
-The game and `POST /events` remain available without a key. HTTP and WebSocket
-connections are unencrypted and intended only for the loopback interface.
+and publishes only to host loopback. Additional reverse-proxy origins must be
+explicitly configured using `DOOM_ALLOWED_ORIGINS`; see the main README. Origin
+and Host checks are not authentication. The game and `POST /events` remain
+available without a key; use HTTPS and appropriate proxy access controls if
+exposing them beyond loopback.
 
 ## Upstream Provenance
 

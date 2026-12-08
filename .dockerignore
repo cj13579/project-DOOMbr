@@ -1,0 +1,11 @@
+*
+!build.sh
+!requirements.txt
+!run.py
+!index.html
+!events.js
+!engine/
+engine/*
+!engine/chocolate-doom.js
+!engine/chocolate-doom.wasm
+!engine/default.cfg
